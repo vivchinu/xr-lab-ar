@@ -68,10 +68,16 @@ export class Backdrop {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = -100;
   }
   setVideo(video) {
-    this.u.map.value?.dispose(); this.video = video;
+    this.live?.dispose(); this.stills?.forEach(t => t.dispose()); this.stills = new Map(); this.live = this.held = null; this.video = video;
     if (!video) { this.u.hasVideo.value = 0; this.u.map.value = null; return; }
     const t = new THREE.VideoTexture(video); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter;
-    this.u.map.value = t; this.u.hasVideo.value = 1;
+    this.live = this.u.map.value = t; this.u.hasVideo.value = 1;
+  }
+  // show the exact frame that was tracked (null = plain live video)
+  hold(canvas) {
+    if (!this.video) return; this.held = canvas; if (!canvas) { this.u.map.value = this.live; return; }
+    let t = this.stills.get(canvas); if (!t) { t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; this.stills.set(canvas, t); }
+    t.needsUpdate = true; this.u.map.value = t;
   }
   setFilter(name) { const i = FILTERS.indexOf(name); if (i === this.u.now.value) return; this.u.prev.value = this.u.now.value; this.u.now.value = i; this.u.wipe.value = 0; }
   update(dt, t, w, h, night) {

@@ -22,7 +22,7 @@ const SHEETS = {
   label_ar: ['front', .05, .007, 1, 1], label_vr: ['front', .056, .007, 1, 1], label_game: ['front', .072, .007, 1, 1],
 };
 const LETTERS = ['X', 'R', 'L', 'A', 'B'];
-const GADGET = { phone: 'ar', label_ar: 'ar', headset: 'vr', label_vr: 'vr', gamepad: 'game', label_game: 'game' };
+const GADGET = { phone: 'ar', label_ar: 'ar', headset: 'vr', label_vr: 'vr', gamepad: 'pad', label_game: 'pad' };
 const CONFETTI = [0xd9403a, 0xf0a830, 0xeadfc8, 0x2f7f93, 0x5fb66a, 0xff7a55];
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const ease = t => 1 - Math.pow(1 - t, 3);
@@ -55,7 +55,7 @@ export class World {
     this._lights();
     Object.entries(SHEETS).forEach(([name, cfg], i) => this._sheet(name, cfg, i, json.layers[name], tex));
     this.parts.core.mat.emissiveMap = null;
-    this._skirt(); this._cube(); this._plane(); this._confetti(); this._stars(); this._game();
+    this._skirt(); this._cube(); this._plane(); this._confetti(); this._stars();
   }
 
   // ---- building
@@ -150,46 +150,21 @@ export class World {
     this.root.add(this.stars);
   }
 
-  // ---- mini game: things fly out of the window, tap them
-  _game() {
-    const star = new THREE.Shape();
-    for (let i = 0; i < 10; i++) { const r = i % 2 ? .45 : 1, a = i * Math.PI / 5 + Math.PI / 2; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-    this.starGeo = new THREE.ExtrudeGeometry(star, { depth: .35, bevelEnabled: false }); this.starGeo.translate(0, 0, -.17);
-    this.starMat = this._paper(0xffc247); this.targets = []; this.game = null;
-  }
-  startGame(seconds = 20) {
-    if (this.game) return false;
-    this.game = { left: seconds, next: .5, score: 0, whole: seconds }; return true;
-  }
-  _spawn() {
-    const gold = Math.random() < .22, m = new THREE.Mesh(gold ? this.starGeo : this.cubeGeo, gold ? this.starMat : this.cubeMats);
-    m.castShadow = true; m.scale.setScalar(0); m.userData = { kind: 'target', points: gold ? 3 : 1 };
-    const side = Math.random() * 2 - 1;
-    const t = { m, age: 0, life: gold ? 2.3 : 3.1, from: new THREE.Vector3(side * .16, .12, -.2), to: new THREE.Vector3(side * .4 + (Math.random() - .5) * .16, -.16 + Math.random() * .42, .3 + Math.random() * .22), size: gold ? .043 : .068, w: 1.5 + Math.random() * 2 };
-    m.position.copy(t.from); this.root.add(m); this.pick.push(m); this.targets.push(t);
-  }
-  _drop(t) { this.root.remove(t.m); this.targets.splice(this.targets.indexOf(t), 1); this.pick.splice(this.pick.indexOf(t.m), 1); }
-  stopGame() { while (this.targets.length) this._drop(this.targets[0]); this.game = null; }
-
   // ---- interactions
   anim(dur, fn, end) { const a = { t: 0, dur, fn, end }; this.anims.add(a); return a; }
   unfold() { this.openTarget = 1; }
   fold(now) { this.openTarget = 0; if (now) this.open = 0; }
 
   tap(hit) {
-    const { kind, part, points } = hit.object.userData, at = this.root.worldToLocal(hit.point.clone());
+    const { kind, part } = hit.object.userData, at = this.root.worldToLocal(hit.point.clone());
     if (kind === 'letter') this.popLetter(part, at);
     else if (kind === 'ar') this.toggleCube(at);
     else if (kind === 'vr') this.wearHeadset();
-    else if (kind === 'game') this.nudge('gamepad');
+    else if (kind === 'pad') this.rollPad(at);
     else if (kind === 'sun') { this.moodTo.night = this.moodTo.night ? 0 : 1; this.nudge('core'); }
     else if (kind === 'cloud') { this.nudge(part); this.burst(at, 8, .4); }
     else if (kind === 'plane') { this.burst(at, 14, .6); this.planeBoost = 1; }
-    else if (kind === 'target') {
-      const t = this.targets.find(q => q.m === hit.object); if (!t) return null;
-      this._drop(t); this.burst(at, points > 1 ? 26 : 14, .7); if (this.game) this.game.score += points;
-    }
-    this.on(kind, { part, points, night: this.moodTo.night, cube: this.cubeTo, score: this.game?.score });
+    this.on(kind, { part, night: this.moodTo.night, cube: this.cubeTo });
     return kind;
   }
   popLetter(name, at) {
@@ -203,6 +178,10 @@ export class World {
     this.on('finale', {});
   }
   nudge(name) { const p = this.parts[name]; this.anim(.6, t => { p.lift = Math.sin(Math.PI * t) * .06; p.tilt = Math.sin(t * 18) * .16 * (1 - t); }, () => { p.lift = p.tilt = 0; }); }
+  rollPad(at) {
+    const p = this.parts.gamepad; if (p.busy) return; p.busy = true; this.burst(at, 20, .8);
+    this.anim(1.2, t => { p.lift = Math.sin(Math.PI * t) * .24; p.spin = ease(t) * Math.PI * 2; p.tilt = Math.sin(Math.PI * 2 * t) * .3; p.scale = 1 + Math.sin(Math.PI * t) * .35; }, () => { p.lift = p.spin = p.tilt = 0; p.scale = 1; p.busy = false; });
+  }
   toggleCube(at) { this.cubeTo = this.cubeTo ? 0 : 1; this.nudge('phone'); if (at) this.burst(at, 12, .6); }
   wearHeadset() {
     const p = this.parts.headset; if (p.busy) return; p.busy = true;
@@ -234,7 +213,7 @@ export class World {
       if (p.kind === 'letter') m.rotation.x = Math.sin(t * 1.1 + p.seed) * .025 * k * idle;
       if (p.kind === 'cloud') m.position.x += Math.sin(t * .35 + p.seed) * .012 * k * idle;
       if (p.name === 'sun') { const q = 1 + Math.sin(t * 1.6) * .018 * k * idle; m.scale.set(q, q, 1); }
-      if ((p.name === 'phone' && !this.cubeTo) || p.name === 'headset' || (p.name === 'gamepad' && !this.game)) m.rotation.z += Math.sin(t * 22) * .035 * hintBeat * k * idle;
+      if ((p.name === 'phone' && !this.cubeTo) || p.name === 'headset' || p.name === 'gamepad') m.rotation.z += Math.sin(t * 22) * .035 * hintBeat * k * idle;
     }
 
     // AR cube
@@ -267,20 +246,6 @@ export class World {
     });
     this.conf.visible = live; if (live) this.conf.instanceMatrix.needsUpdate = true;
 
-    // game
-    const g = this.game;
-    if (g) {
-      g.left -= dt; g.next -= dt;
-      if (g.next <= 0 && g.left > 1.5) { this._spawn(); g.next = lerp(.42, .85, g.left / 20); }
-      if (Math.ceil(g.left) !== g.whole) { g.whole = Math.max(0, Math.ceil(g.left)); this.on('tick', { left: g.whole }); }
-      if (g.left <= 0) { const score = g.score; this.stopGame(); this.on('gameover', { score }); }
-    }
-    for (const q of [...this.targets]) {
-      q.age += dt; const u = q.age / q.life; if (u >= 1) { this._drop(q); continue; }
-      const e = ease(Math.min(1, u * 1.5)); q.m.position.lerpVectors(q.from, q.to, e); q.m.position.y += Math.sin(Math.PI * e) * .06;
-      q.m.scale.setScalar(q.size * Math.min(1, u * 6) * Math.min(1, (1 - u) * 7)); q.m.rotation.set(q.age * q.w, q.age * q.w * 1.3, 0);
-    }
-
     // light mood
     const M = this.mood, k = Math.min(1, dt * 3.2); M.night += (this.moodTo.night - M.night) * k; M.future += (this.moodTo.future - M.future) * k;
     const dark = Math.max(M.night, M.future * .6);
@@ -290,7 +255,7 @@ export class World {
       let e = 0; if (p.kind === 'letter') e = .62; else if (p.kind === 'sun') e = .75; else if (GADGET[p.name]) e = .45; else if (p.name === 'cloud2') e = .2;
       p.mat.emissive.setScalar(e * dark);
     }
-    for (const m of [...this.cubeMats, ...this.moons.map(q => q.material), this.plane.material, this.starMat]) m.emissive.copy(m.color).multiplyScalar(.4 * dark);
+    for (const m of [...this.cubeMats, ...this.moons.map(q => q.material), this.plane.material]) m.emissive.copy(m.color).multiplyScalar(.4 * dark);
     const { core, sky } = this.parts, n = M.night; // the red sun turns into a pale moon in a blue sky
     core.mat.color.setRGB(lerp(1, .35, n), 1, 1); core.mat.emissive.setRGB(.62 * n, .74 * n, .62 * n); sky.mat.color.setRGB(lerp(1, .22, n), lerp(1, .34, n), lerp(1, .95, n));
     this.stars.material.opacity = M.night * this.open * (.75 + .25 * Math.sin(t * 3)); this.stars.visible = M.night > .02;

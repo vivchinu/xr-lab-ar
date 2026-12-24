@@ -70,8 +70,9 @@ function frame(now = performance.now()) {
   if (tracker) {
     live = tracker.visible;
     if (live) {
-      // glide between tracking results so the paper does not jitter
-      const k = tracker.fresh ? 1 : 1 - Math.exp(-dt * 26); tracker.fresh = false;
+      // the picture on screen and the viewpoint come from the same instant, so they move as one.
+      // Only when tracking runs slowly do we show live video and glide between results.
+      const k = tracker.fresh || backdrop.held ? 1 : 1 - Math.exp(-dt * 26); tracker.fresh = false; tracker.fit(camera, innerWidth, innerHeight);
       camera.position.lerp(tracker.pos, k); camera.quaternion.slerp(tracker.quat, k);
     }
   } else orbitCamera(dt, t);
@@ -92,7 +93,7 @@ async function startAR() {
   try {
     video = await openCamera(); label.textContent = 'Getting ready…'; await libsReady;
     world.fold(true); tracker = new Tracker(video, libs); backdrop.setVideo(video);
-    tracker.onFound = found; tracker.onLost = lost; setView('scan'); scanHelp();
+    tracker.onFound = found; tracker.onLost = lost; tracker.onPicture = p => backdrop.hold(p); tracker.onResize = layout; setView('scan'); scanHelp();
     navigator.wakeLock?.request('screen').then(w => wake = w).catch(() => {});
   } catch (e) { console.warn(e); closeCamera(video); video = tracker = null; world.unfold(); cameraProblem(e); }
   $('start').disabled = false; label.textContent = 'Start the camera'; busy = false;
@@ -109,7 +110,7 @@ function lost() { setView('scan'); scanHelp(); }
 function start3D() { unlock(); askTilt(); orbit.zoom = 1; orbit.base = null; world.fold(true); world.unfold(); sfx.unfold(); setView('view3d'); }
 function leave() {
   clearTimeout(helpTimer); tracker?.stop(); tracker = null; closeCamera(video); video = null; backdrop.setVideo(null); wake?.release(); wake = null;
-  world.stopGame(); $('score').hidden = true; setFilter('real'); world.cubeTo = 0; world.moodTo.night = 0; orbit.tx = orbit.ty = 0; orbit.zoom = 1; world.unfold(); setView('landing');
+  setFilter('real'); world.cubeTo = 0; world.moodTo.night = 0; orbit.tx = orbit.ty = 0; orbit.zoom = 1; world.unfold(); setView('landing');
 }
 function cameraProblem(e) {
   const n = e?.name, says = (a, b) => { $('oops-title').textContent = a; $('oops-text').textContent = b; };
@@ -128,11 +129,11 @@ $('sound').onclick = () => { const v = $('sound').getAttribute('aria-pressed') !
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); video?.play().catch(() => {}); } });
 
 // ---------- hints: one at a time, only for things not tried yet
-const TODO = [['letter', 'Tap a letter'], ['ar', 'Tap the phone'], ['vr', 'Tap the headset'], ['game', 'Tap the gamepad to play'], ['sun', 'Tap the sun'], ['lean', 'Lean in close']];
+const TODO = [['letter', 'Tap a letter'], ['ar', 'Tap the phone'], ['vr', 'Tap the headset'], ['pad', 'Tap the gamepad'], ['sun', 'Tap the sun'], ['lean', 'Lean in close']];
 const tried = new Set(); let hintTimer;
 function learned(k) { if (!tried.has(k)) { tried.add(k); hint(); } }
 function hint() {
-  clearTimeout(hintTimer); $('hint').classList.remove('on'); if (!world || (view !== 'ar' && view !== 'view3d') || world.game) return;
+  clearTimeout(hintTimer); $('hint').classList.remove('on'); if (!world || (view !== 'ar' && view !== 'view3d')) return;
   const n = TODO.find(([k]) => !tried.has(k) && !(k === 'lean' && view === 'view3d')); if (!n) return;
   hintTimer = setTimeout(() => { $('hint').textContent = n[1]; $('hint').classList.add('on'); }, 2600);
 }
@@ -143,24 +144,12 @@ function onWorld(kind, d) {
   else if (kind === 'ar') { sfx.cube(d.cube); learned('ar'); }
   else if (kind === 'vr') { sfx.visor(); learned('vr'); }
   else if (kind === 'worn') setFilter(body.dataset.filter === 'future' ? 'real' : 'future', true);
-  else if (kind === 'game') { learned('game'); play(); }
+  else if (kind === 'pad') { sfx.pad(); learned('pad'); }
   else if (kind === 'sun') { sfx.sun(d.night); learned('sun'); }
   else if (kind === 'cloud' || kind === 'plane') sfx.pop();
-  else if (kind === 'target') { sfx.pop(d.points); $('points').textContent = d.score; }
-  else if (kind === 'tick') { $('clock').textContent = d.left; if (d.left <= 5) sfx.tick(); }
   else if (kind === 'finale') sfx.finale();
-  else if (kind === 'gameover') gameOver(d.score);
-  if (kind !== 'tick' && kind !== 'worn' && kind !== 'gameover') navigator.vibrate?.(10);
+  if (kind !== 'worn') navigator.vibrate?.(10);
 }
-function play() { if (!world.startGame(20)) return; $('points').textContent = 0; $('clock').textContent = 20; $('score').hidden = false; hint(); }
-function gameOver(score) {
-  $('score').hidden = true; let best = 0; try { best = +localStorage.getItem('xrlab-best') || 0; localStorage.setItem('xrlab-best', Math.max(best, score)); } catch {}
-  $('over-title').textContent = score > best && score ? `${score} points, a new best` : `${score} points`;
-  $('over-text').textContent = score > best ? 'Stars are worth three. Beat it?' : `Your best is ${best}. Stars are worth three.`;
-  $('over').showModal(); hint();
-}
-$('again').onclick = () => { $('over').close(); play(); };
-
 // ---------- filters
 function setFilter(f, quiet) {
   if (body.dataset.filter === f) return; body.dataset.filter = f; backdrop.setFilter(f); if (world) world.moodTo.future = f === 'future' ? 1 : 0; if (!quiet) sfx.swap();
@@ -175,8 +164,7 @@ function hitTest(x, y) {
   for (const [dx, dy] of [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]]) {
     ray.setFromCamera(new THREE.Vector2((x + dx) / innerWidth * 2 - 1, 1 - (y + dy) / innerHeight * 2), camera);
     const all = ray.intersectObjects(world.pick.filter(m => m.visible && (m !== world.bigCube || world.cube.visible)), false);
-    const h = all.find(a => a.object.userData.kind === 'target') || all[0]; // while playing, targets always win
-    if (h) return h;
+    if (all[0]) return all[0];
   }
 }
 canvas.addEventListener('pointerdown', e => { try { canvas.setPointerCapture(e.pointerId); } catch {} ptr.set(e.pointerId, e); downAt = ptr.size === 1 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; pinch = 0; });
@@ -190,7 +178,7 @@ const up = e => {
   ptr.delete(e.pointerId); pinch = 0;
   if (e.type === 'pointerup' && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 12 && e.timeStamp - downAt.t < 600 && world?.root.visible && view !== 'scan') {
     if (view === 'landing') unlock(); const h = hitTest(e.clientX, e.clientY);
-    if (h && !(view === 'landing' && ['vr', 'game'].includes(h.object.userData.kind))) world.tap(h);
+    if (h && !(view === 'landing' && h.object.userData.kind === 'vr')) world.tap(h);
   }
   downAt = null;
 };

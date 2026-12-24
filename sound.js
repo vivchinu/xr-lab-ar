@@ -18,7 +18,7 @@ export const sfx = {
   unfold() { for (let i = 0; i < 6; i++) rustle(i * .13, .24, 1500 + i * 350, .3); [0, 2, 4, 7].forEach((n, i) => tone(N[n], .75 + i * .09, .3, 'triangle', .25)); },
   letter(l) { rustle(0, .15); tone(N[letterNote[l] ?? 0], 0, .4, 'triangle', .45); },
   pop(n = 1) { tone(320, 0, .12, 'sine', .5, 900); if (n > 1) tone(N[7], .07, .22, 'triangle', .3); },
-  tick() { tone(700, 0, .05, 'square', .06); },
+  pad() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .07, .1, 'square', .1)); },
   cube(up) { up ? [0, 2, 4, 5].forEach((n, i) => tone(N[n], i * .06, .2, 'square', .12)) : tone(600, 0, .25, 'sine', .3, 200); },
   visor() { tone(110, 0, .8, 'sawtooth', .16, 880); tone(N[7], .55, .5, 'sine', .25); },
   sun(night) { night ? tone(659, 0, .6, 'sine', .3, 220) : tone(262, 0, .6, 'sine', .3, 784); },
