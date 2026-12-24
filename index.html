@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>XR Lab in AR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="description" content="Point your phone at the XR Lab poster and the paper unfolds into 3D.">
+<meta name="theme-color" content="#2d374b">
+<meta property="og:title" content="XR Lab in AR">
+<meta property="og:description" content="Point your phone at the poster and the paper unfolds.">
+<meta property="og:image" content="https://vivchinu.github.io/xr-lab-ar/poster.jpg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body data-view="landing" data-filter="real">
+<canvas id="gl" aria-label="The XR Lab poster unfolding in 3D"></canvas>
+
+<div id="hud" aria-hidden="true">
+  <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+  <p class="big">WE ARE IN<br>THE FUTURE</p>
+  <p class="read"><span id="hud-id"></span><span id="hud-pose"></span></p>
+</div>
+
+<header>
+  <span id="uid" class="chip" hidden></span>
+  <button id="back" class="tool" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  <button id="sound" class="tool" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wave" d="M15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11"/></svg></button>
+</header>
+
+<main id="landing">
+  <h1>Point your phone at the poster</h1>
+  <p>The paper unfolds into the wall, and you can reach in and play with it.</p>
+  <button id="start" class="slab" disabled><span>Loading…</span></button>
+  <button id="view3d" class="link" disabled>No poster nearby? Open it in 3D</button>
+  <small>The camera picture stays on your phone.</small>
+</main>
+
+<section id="scan" aria-live="polite">
+  <div class="frame"><i></i><i></i><i></i><i></i><img src="poster.jpg" alt=""></div>
+  <p id="scan-text">Fit the whole poster in the frame</p>
+</section>
+
+<section id="score" hidden><b id="points">0</b><span id="clock">20</span></section>
+<p id="hint" role="status"></p>
+
+<footer>
+  <div class="filters" role="radiogroup" aria-label="Filter">
+    <button role="radio" data-f="real" aria-checked="true"><i></i>Real</button>
+    <button role="radio" data-f="paper" aria-checked="false"><i></i>Paper</button>
+    <button role="radio" data-f="future" aria-checked="false"><i></i>Future</button>
+  </div>
+  <button id="shutter" aria-label="Take a photo"><i></i></button>
+</footer>
+
+<dialog id="over"><h2 id="over-title"></h2><p id="over-text"></p><div class="row"><button id="again" class="slab"><span>Play again</span></button><button class="link" data-close>Done</button></div></dialog>
+<dialog id="shot"><img id="shot-img" alt="Your photo"><div class="row"><button id="share" class="slab"><span>Share photo</span></button><a id="save" class="link" download="xr-lab.jpg">Save</a><button class="link" data-close>Retake</button></div></dialog>
+<dialog id="oops"><h2 id="oops-title"></h2><p id="oops-text"></p><div class="row"><button id="oops-3d" class="slab"><span>Open it in 3D</span></button><button class="link" data-close>Go back</button></div></dialog>
+
+<noscript>This experience needs JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
